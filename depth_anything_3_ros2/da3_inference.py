@@ -95,9 +95,9 @@ class SharedMemoryInference:
 
         if STATUS_PATH.exists():
             status = STATUS_PATH.read_text().strip()
-            self._service_available = status.startswith(
-                "ready"
-            ) or status.startswith("complete")
+            self._service_available = status.startswith("ready") or status.startswith(
+                "complete"
+            )
             if self._service_available:
                 logger.info("Host TRT inference service detected")
         else:
@@ -164,7 +164,7 @@ class SharedMemoryInference:
 
         # Write input tensor atomically (temp file + fsync + rename)
         temp_path = INPUT_PATH.parent / "input_tmp.npy"
-        with open(temp_path, 'wb') as f:
+        with open(temp_path, "wb") as f:
             np.save(f, input_tensor, allow_pickle=False)
             f.flush()
             os.fsync(f.fileno())
@@ -186,9 +186,7 @@ class SharedMemoryInference:
                     raise RuntimeError(f"Host TRT service error: {status}")
             time.sleep(0.001)  # 1ms poll interval
         else:
-            raise TimeoutError(
-                f"TRT inference timeout after {self.timeout}s"
-            )
+            raise TimeoutError(f"TRT inference timeout after {self.timeout}s")
 
         # Read output
         if not OUTPUT_PATH.exists():
@@ -218,7 +216,6 @@ class SharedMemoryInference:
         Returns:
             Preprocessed tensor (1, 1, 3, 518, 518) float32 normalized
         """
-        from PIL import Image as PILImage
         import cv2
 
         # Target size for DA3
@@ -298,11 +295,11 @@ class SharedMemoryInferenceFast:
         try:
             if INPUT_SHM.exists():
                 self._input_mmap = np.memmap(
-                    INPUT_SHM, dtype=np.float32, mode='r+', shape=INPUT_SHAPE
+                    INPUT_SHM, dtype=np.float32, mode="r+", shape=INPUT_SHAPE
                 )
             if OUTPUT_SHM.exists():
                 self._output_mmap = np.memmap(
-                    OUTPUT_SHM, dtype=np.float32, mode='r', shape=OUTPUT_SHAPE
+                    OUTPUT_SHM, dtype=np.float32, mode="r", shape=OUTPUT_SHAPE
                 )
             logger.info("Fast shared memory initialized")
         except Exception as e:
@@ -318,9 +315,9 @@ class SharedMemoryInferenceFast:
 
         if STATUS_SHM.exists():
             status = STATUS_SHM.read_text().strip()
-            self._service_available = status.startswith(
-                "ready"
-            ) or status.startswith("complete")
+            self._service_available = status.startswith("ready") or status.startswith(
+                "complete"
+            )
             if self._service_available and self._input_mmap is None:
                 self._init_shared_memory()
         else:
@@ -380,7 +377,7 @@ class SharedMemoryInferenceFast:
         # CRITICAL: Re-open memmap to ensure we get fresh data after TRT write
         # This prevents reading stale cached data that causes color flickering
         self._output_mmap = np.memmap(
-            OUTPUT_SHM, dtype=np.float32, mode='r', shape=OUTPUT_SHAPE
+            OUTPUT_SHM, dtype=np.float32, mode="r", shape=OUTPUT_SHAPE
         )
 
         # Small sync delay to ensure TRT service has finished flushing
@@ -521,9 +518,7 @@ class DA3InferenceWrapper:
             try:
                 from depth_anything_3.api import DepthAnything3
 
-                logger.info(
-                    f"Loading model '{self.model_name}' via DA3 API..."
-                )
+                logger.info(f"Loading model '{self.model_name}' via DA3 API...")
                 if self.cache_dir:
                     self._model = DepthAnything3.from_pretrained(
                         self.model_name, cache_dir=self.cache_dir

@@ -117,12 +117,15 @@ source install/setup.bash
 docker-compose up depth-anything-3-usb-camera
 ```
 
-Containers run as a non-root `ros` user (UID/GID 1000 by default). Match the
-host account when bind-mounting models or using X11:
+Containers run as a non-root `ros` user (UID/GID 1000 by default). Compose maps
+`DA3_UID`/`DA3_GID` to Dockerfile `USER_UID`/`USER_GID`. Host `./models` keeps
+host ownership (a previous root container can leave it unwritable):
 
 ```bash
 export DA3_UID="$(id -u)"
 export DA3_GID="$(id -g)"
+mkdir -p models
+bash scripts/prepare_host_cache.sh
 docker compose build depth-anything-3-cpu
 ```
 
@@ -132,6 +135,8 @@ docker compose build depth-anything-3-cpu
 ```bash
 docker build -t depth_anything_3_ros2:cpu \
     --build-arg BUILD_TYPE=base \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 ```
 
@@ -140,6 +145,8 @@ docker build -t depth_anything_3_ros2:cpu \
 docker build -t depth_anything_3_ros2:gpu \
     --build-arg BUILD_TYPE=cuda-base \
     --build-arg CUDA_VERSION=12.2.0 \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 ```
 
@@ -154,7 +161,7 @@ docker run -it --rm \
     -v $(pwd)/models:/home/ros/.cache/huggingface:rw \
     depth_anything_3_ros2:cpu
 
-# GPU mode (NVIDIA runtime; no privileged flag)
+# GPU mode (NVIDIA runtime; no privileged flag). Camera is optional.
 docker run -it --rm \
     --runtime=nvidia \
     --gpus all \
@@ -162,12 +169,14 @@ docker run -it --rm \
     --group-add video \
     --device-cgroup-rule 'c 81:* rmw' \
     --device-cgroup-rule 'c 189:* rmw' \
-    --device /dev/video0:/dev/video0 \
     -e DISPLAY=$DISPLAY \
     -e HF_HOME=/home/ros/.cache/huggingface \
     -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
     -v $(pwd)/models:/home/ros/.cache/huggingface:rw \
     depth_anything_3_ros2:gpu
+
+# Optional: map a USB camera (or use the usb-camera Compose service)
+#   --device /dev/video0:/dev/video0 \
 ```
 
 `--network host` is the ROS 2 default so DDS multicast discovery works on the
@@ -235,7 +244,7 @@ rviz2 -d /ros2_ws/install/depth_anything_3_ros2/share/depth_anything_3_ros2/rviz
 | `./models` | `/home/ros/.cache/huggingface` | Model cache (avoid re-downloading) |
 | `./examples` | `/examples` | Test images and scripts |
 | `/tmp/.X11-unix` | `/tmp/.X11-unix` | X11 display for RViz2 |
-| `${DA3_CAMERA_DEVICE:-/dev/video0}` | same path | USB camera (usb-camera service only) |
+| `${DA3_CAMERA_DEVICE:-/dev/video0}` | `/dev/video0` | USB camera (usb-camera service only) |
 
 ## Environment Variables
 
@@ -497,6 +506,8 @@ bash scripts/deploy_jetson.sh --help
 docker build -t depth_anything_3_ros2:jetson \
     --build-arg BUILD_TYPE=jetson-base \
     --build-arg L4T_VERSION=r36.2.0 \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 
 # Run with GPU access (NVIDIA runtime; map a camera only when needed)
@@ -506,8 +517,10 @@ docker run -it --rm \
     --network host \
     --group-add video \
     --device-cgroup-rule 'c 81:* rmw' \
-    --device /dev/video0:/dev/video0 \
     depth_anything_3_ros2:jetson
+
+# Optional USB camera:
+#   --device /dev/video0:/dev/video0
 ```
 
 ## Cleanup

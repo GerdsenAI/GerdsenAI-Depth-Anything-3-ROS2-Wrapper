@@ -189,9 +189,9 @@ class SharedMemoryService:
         self.running = False
         self.stats = {"frames": 0, "total_time": 0.0}
 
-        # Setup shared memory directory
+        # Setup shared memory directory (owner+group only; matching-UID container)
         SHM_DIR.mkdir(parents=True, exist_ok=True)
-        os.chmod(SHM_DIR, 0o777)
+        os.chmod(SHM_DIR, 0o770)
 
         # Pre-allocate shared memory files
         self._init_shared_memory()
@@ -209,13 +209,13 @@ class SharedMemoryService:
         if not INPUT_SHM.exists() or INPUT_SHM.stat().st_size != INPUT_SIZE:
             with open(INPUT_SHM, 'wb') as f:
                 f.write(b'\x00' * INPUT_SIZE)
-        os.chmod(INPUT_SHM, 0o666)
+        os.chmod(INPUT_SHM, 0o660)
 
         # Create output buffer
         if not OUTPUT_SHM.exists() or OUTPUT_SHM.stat().st_size != OUTPUT_SIZE:
             with open(OUTPUT_SHM, 'wb') as f:
                 f.write(b'\x00' * OUTPUT_SIZE)
-        os.chmod(OUTPUT_SHM, 0o666)
+        os.chmod(OUTPUT_SHM, 0o660)
 
         # Memory map the files
         self.input_mmap = np.memmap(
@@ -231,10 +231,12 @@ class SharedMemoryService:
     def _write_status(self, status: str):
         """Write status to shared memory file."""
         STATUS_SHM.write_text(status)
+        os.chmod(STATUS_SHM, 0o660)
 
     def _write_stats(self, fps: float, latency_ms: float, frames: int):
         """Write stats for monitoring."""
         STATS_PATH.write_text(f"{fps:.2f},{latency_ms:.2f},{frames}")
+        os.chmod(STATS_PATH, 0o660)
 
     def _check_request(self) -> Optional[float]:
         """Check if new request is pending. Returns request timestamp or None."""

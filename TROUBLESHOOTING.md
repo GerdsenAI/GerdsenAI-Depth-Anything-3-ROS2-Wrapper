@@ -217,6 +217,21 @@ python3 scripts/build_tensorrt_engine.py --auto --verbose
 - Check camera device permissions: `ls -la /dev/video*`
 - Jetson CSI/Argus only: `docker compose -f docker-compose.yml -f docker-compose.privileged.yml up ...`
 
+### 11b. Permission denied writing Hugging Face cache (`./models`)
+
+Compose bind-mounts host `./models` over `/home/ros/.cache/huggingface`. A previous
+root/privileged container can leave that tree `0755` root-owned, so the non-root
+`ros` user cannot download models.
+
+**Solution** (does not make the cache world-writable):
+```bash
+export DA3_UID="$(id -u)" DA3_GID="$(id -g)"
+mkdir -p models
+bash scripts/prepare_host_cache.sh
+# If that fails:
+sudo chown -R "$(id -u):$(id -g)" models
+```
+
 ---
 
 ## ROS2 Issues

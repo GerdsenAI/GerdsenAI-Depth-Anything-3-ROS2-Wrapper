@@ -7,7 +7,6 @@ for Depth Anything 3 deployment.
 """
 
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Any

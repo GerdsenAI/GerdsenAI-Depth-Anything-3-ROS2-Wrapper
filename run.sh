@@ -50,6 +50,12 @@ ONNX_MODEL="$ONNX_DIR/da3-small-embedded.onnx"
 TRT_ENGINE="$TRT_DIR/da3-small-fp16.engine"
 TRTEXEC="/usr/src/tensorrt/bin/trtexec"
 
+# Match Compose build args (USER_UID/USER_GID) and a writable HOME for --user.
+DA3_UID="$(id -u)"
+DA3_GID="$(id -g)"
+export DA3_UID DA3_GID
+RUNTIME_HOME="${XDG_RUNTIME_DIR:-/tmp}/da3-home-${DA3_UID}"
+
 # Default options
 CAMERA_DEVICE=""
 NO_DISPLAY=false
@@ -255,7 +261,24 @@ fi
 # Step 3: Docker image
 echo -e "${CYAN}[3/6] Checking Docker image...${NC}"
 
-if [ "$FORCE_REBUILD" = true ] || ! docker images --format '{{.Repository}}:{{.Tag}}' | grep -q "^$IMAGE_NAME$"; then
+mkdir -p "$RUNTIME_HOME" models
+chmod 700 "$RUNTIME_HOME"
+bash "$SCRIPT_DIR/scripts/prepare_host_cache.sh"
+
+need_build=false
+if [ "$FORCE_REBUILD" = true ]; then
+    need_build=true
+elif ! docker images --format '{{.Repository}}:{{.Tag}}' | grep -q "^$IMAGE_NAME$"; then
+    need_build=true
+else
+    image_user="$(docker inspect -f '{{.Config.User}}' "$IMAGE_NAME" 2>/dev/null || echo "")"
+    if [ "$image_user" != "${DA3_UID}:${DA3_GID}" ] && [ "$image_user" != "${DA3_UID}" ]; then
+        echo "       Image USER (${image_user:-unset}) != ${DA3_UID}:${DA3_GID}; rebuilding"
+        need_build=true
+    fi
+fi
+
+if [ "$need_build" = true ]; then
     echo "       Building Docker image (this takes 15-20 minutes)..."
     echo ""
     docker compose build depth-anything-3-jetson 2>&1 | tail -20
@@ -380,14 +403,17 @@ DOCKER_ARGS=(
     "--network" "host"
     "--ipc" "host"
     "-e" "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
-    "-e" "HOME=/home/ros"
+    "-e" "HOME=${RUNTIME_HOME}"
+    "-e" "XDG_CACHE_HOME=${RUNTIME_HOME}/.cache"
     "-e" "HF_HOME=/home/ros/.cache/huggingface"
+    "-v" "${RUNTIME_HOME}:${RUNTIME_HOME}:rw"
+    "-v" "${SCRIPT_DIR}/models:/home/ros/.cache/huggingface:rw"
 )
 
 # Camera access without privileged mode or a full /dev bind.
 # v4l2 needs the video group plus cgroup rules for V4L (81) and USB (189).
 DOCKER_ARGS+=(
-    "--user" "$(id -u):$(id -g)"
+    "--user" "${DA3_UID}:${DA3_GID}"
     "--device" "$CAMERA_DEVICE:$CAMERA_DEVICE"
     "--group-add" "video"
     "--device-cgroup-rule" "c 81:* rmw"

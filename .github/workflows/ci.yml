@@ -7,7 +7,7 @@ on:
     branches: [ main, develop ]
 
 # Least privilege: jobs cannot write to the repository by default.
-# upload-artifact needs actions: write on the documentation job only.
+# actions/upload-artifact@v4 uses ACTIONS_RUNTIME_TOKEN, not GITHUB_TOKEN.
 permissions:
   contents: read
 
@@ -38,9 +38,6 @@ jobs:
   documentation:
     name: Documentation Build
     runs-on: ubuntu-22.04
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -74,6 +71,7 @@ jobs:
         run: |
           bash -n run.sh
           bash -n scripts/demo.sh
+          bash -n scripts/prepare_host_cache.sh
           bash -n docker/ros_entrypoint.sh
 
       - name: Default compose and scripts must stay unprivileged
@@ -82,8 +80,8 @@ jobs:
             echo "privileged must not appear in docker-compose.yml (use docker-compose.privileged.yml)"
             exit 1
           fi
-          if grep -nE 'chmod[[:space:]]+777' run.sh scripts/demo.sh; then
-            echo "chmod 777 is not allowed; use 770 or narrower"
+          if grep -nE 'chmod[[:space:]]+777|0o777|0o666' run.sh scripts/demo.sh scripts/trt_inference_service_shm.py; then
+            echo "world-writable modes (777/0666) are not allowed; use 770/660 or narrower"
             exit 1
           fi
           if ! grep -qE '^USER ' Dockerfile; then

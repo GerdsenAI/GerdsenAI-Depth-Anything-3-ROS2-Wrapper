@@ -42,6 +42,12 @@ TRT_ENGINE="$TRT_DIR/da3-small-fp16.engine"
 TRTEXEC="/usr/src/tensorrt/bin/trtexec"
 SHARED_DIR="/dev/shm/da3"
 
+# Match Compose build args (USER_UID/USER_GID) and a writable HOME for --user.
+DA3_UID="$(id -u)"
+DA3_GID="$(id -g)"
+export DA3_UID DA3_GID
+RUNTIME_HOME="${XDG_RUNTIME_DIR:-/tmp}/da3-home-${DA3_UID}"
+
 # Process IDs for cleanup
 TRT_SERVICE_PID=""
 MONITOR_PID=""
@@ -439,8 +445,24 @@ fi
 # Step 5: Docker container
 echo -e "${CYAN}[5/6] Starting Docker container...${NC}"
 
-# Check if image exists
-if [ "$FORCE_REBUILD" = true ] || ! docker images | grep -q "depth_anything_3_ros2.*jetson"; then
+mkdir -p "$RUNTIME_HOME" models
+chmod 700 "$RUNTIME_HOME"
+bash "$REPO_DIR/scripts/prepare_host_cache.sh"
+
+need_build=false
+if [ "$FORCE_REBUILD" = true ]; then
+    need_build=true
+elif ! docker images --format '{{.Repository}}:{{.Tag}}' | grep -q "^depth_anything_3_ros2:jetson$"; then
+    need_build=true
+else
+    image_user="$(docker inspect -f '{{.Config.User}}' depth_anything_3_ros2:jetson 2>/dev/null || echo "")"
+    if [ "$image_user" != "${DA3_UID}:${DA3_GID}" ] && [ "$image_user" != "${DA3_UID}" ]; then
+        echo "       Image USER (${image_user:-unset}) != ${DA3_UID}:${DA3_GID}; rebuilding"
+        need_build=true
+    fi
+fi
+
+if [ "$need_build" = true ]; then
     echo "       Building Docker image (this may take 15-20 minutes)..."
     docker compose build depth-anything-3-jetson
 fi
@@ -455,14 +477,16 @@ DOCKER_ARGS=(
     "--runtime" "nvidia"
     "--network" "host"
     "--ipc" "host"
-    "--user" "$(id -u):$(id -g)"
+    "--user" "${DA3_UID}:${DA3_GID}"
     "--group-add" "video"
     "--device-cgroup-rule" "c 81:* rmw"
     "--device-cgroup-rule" "c 189:* rmw"
     "-e" "DISPLAY=$DISPLAY"
     "-e" "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
-    "-e" "HOME=/home/ros"
+    "-e" "HOME=${RUNTIME_HOME}"
+    "-e" "XDG_CACHE_HOME=${RUNTIME_HOME}/.cache"
     "-e" "HF_HOME=/home/ros/.cache/huggingface"
+    "-v" "${RUNTIME_HOME}:${RUNTIME_HOME}:rw"
     "-v" "/tmp/.X11-unix:/tmp/.X11-unix:rw"
     "-v" "$SHARED_DIR:$SHARED_DIR:rw"
     "-v" "$REPO_DIR/models:/ros2_ws/src/depth_anything_3_ros2/models:rw"

@@ -17,6 +17,13 @@ if [ -f /ros2_ws/install/setup.bash ]; then
     source /ros2_ws/install/setup.bash
 fi
 
+# Bind-mounted host caches keep host ownership. A previous root container
+# can leave ./models unwritable for the non-root runtime user.
+if [ -n "${HF_HOME:-}" ] && [ -e "${HF_HOME}" ] && [ ! -w "${HF_HOME}" ]; then
+    echo "[DA3] ERROR: HF_HOME=${HF_HOME} is not writable by UID $(id -u)."
+    echo "[DA3] On the host: mkdir -p models && sudo chown -R \$(id -u):\$(id -g) models"
+fi
+
 # TensorRT engine detection and optional on-demand building
 # Set DA3_TENSORRT_AUTO=true to enable automatic engine building
 if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
@@ -34,7 +41,7 @@ if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
     fi
 
     # Check if any .engine files exist
-    if [ ! -d "$ENGINE_DIR" ] || [ -z "$(ls -A $ENGINE_DIR/*.engine 2>/dev/null)" ]; then
+    if [ ! -d "$ENGINE_DIR" ] || [ -z "$(ls -A "$ENGINE_DIR"/*.engine 2>/dev/null)" ]; then
         echo "[TensorRT] No engines found in $ENGINE_DIR"
         echo "[TensorRT] Building TensorRT engine automatically..."
 

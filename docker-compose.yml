@@ -53,13 +53,15 @@ services:
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # Host cache must be writable by DA3_UID (scripts/prepare_host_cache.sh).
       - ./models:/home/ros/.cache/huggingface:rw
       - ./examples:/examples:ro
       - ./config:/app/config:ro
     command: bash -c "source /opt/ros/humble/setup.bash && source /ros2_ws/install/setup.bash && exec bash"
 
   # GPU-enabled deployment (requires nvidia-container-toolkit)
-  # Camera is optional: set DA3_CAMERA_DEVICE or use depth-anything-3-usb-camera.
+  # No camera is mapped here (ROS topic input). For a local USB camera use
+  # depth-anything-3-usb-camera and DA3_CAMERA_DEVICE.
   depth-anything-3-gpu:
     <<: [*dds-network, *gpu-runtime, *camera-cgroup]
     build:
@@ -197,7 +199,8 @@ services:
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
     devices:
-      - ${DA3_CAMERA_DEVICE:-/dev/video0}:${DA3_CAMERA_DEVICE:-/dev/video0}
+      # Map the selected host node to the launch-file default inside the container.
+      - ${DA3_CAMERA_DEVICE:-/dev/video0}:/dev/video0
     volumes:
       - ./models:/home/ros/.cache/huggingface:rw
       - ./config:/app/config:ro
@@ -206,4 +209,5 @@ services:
       source /opt/ros/humble/setup.bash &&
       source /ros2_ws/install/setup.bash &&
       ros2 launch depth_anything_3_ros2 usb_camera_example.launch.py
+      video_device:=/dev/video0
       "

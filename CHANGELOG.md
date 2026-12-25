@@ -8,10 +8,14 @@
   the NVIDIA runtime; cameras use `group_add: video`, V4L/USB device cgroup
   rules, and a specific device on the usb-camera service. Jetson CSI/Argus
   can opt into `docker-compose.privileged.yml`.
-- Image now runs as a non-root `ros` user (UID/GID 1000 by default; override
-  with `DA3_UID`/`DA3_GID` build args). Hugging Face cache moved to
-  `/home/ros/.cache/huggingface`.
-- Shared-memory IPC dirs use `chmod 770` instead of `chmod 777`.
+- Image now runs as a non-root `ros` user. Compose maps host `DA3_UID`/`DA3_GID`
+  to Dockerfile build args `USER_UID`/`USER_GID` (default 1000). Manual builds:
+  `docker build --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) ...`.
+  Hugging Face cache is `/home/ros/.cache/huggingface`. Host `./models` must be
+  writable by that UID (`scripts/prepare_host_cache.sh`).
+- Shared-memory IPC (`run.sh`, `scripts/demo.sh`, and
+  `scripts/trt_inference_service_shm.py`) uses directory mode `770` and buffer
+  mode `660` instead of `777`/`666`.
 - CI: top-level `permissions: contents: read` and GitHub Actions pinned to
   commit SHAs. Docs dependencies pinned in `docs/requirements.txt`.
 - `network_mode: host` remains the ROS 2 DDS default (override with
