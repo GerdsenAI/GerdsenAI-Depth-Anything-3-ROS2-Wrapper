@@ -13,6 +13,8 @@ This ROS2 wrapper is built around Depth Anything 3, developed by the ByteDance S
 - **Repository**: [ByteDance-Seed/Depth-Anything-3](https://github.com/ByteDance-Seed/Depth-Anything-3)
 - **Project Page**: [depth-anything-3.github.io](https://depth-anything-3.github.io/)
 
+**Model license:** Depth Anything 3 model weights are **not** covered by this repository's MIT license. See [NOTICE](NOTICE) and the caveat below.
+
 ### NVIDIA TensorRT
 
 Production inference is powered by NVIDIA TensorRT 10.3, enabling real-time performance (23+ FPS) on Jetson platforms.
@@ -70,6 +72,18 @@ Developed and maintained by GerdsenAI.
 
 - The open-source robotics community for their continuous support and feedback
 - All users who have tested and provided feedback on this wrapper
+
+---
+
+## Model and weights license
+
+The MIT license in [LICENSE](LICENSE) applies to this ROS2 wrapper's code only. The following note is recorded here and in [NOTICE](NOTICE):
+
+NOTE: This license applies to the ROS2 wrapper code only.
+
+The Depth Anything 3 model and its weights are subject to their own license
+terms. Please refer to the official Depth Anything 3 repository for model
+license information: https://github.com/ByteDance-Seed/Depth-Anything-3
 
 ---
 

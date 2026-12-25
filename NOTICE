@@ -1,0 +1,5 @@
+NOTE: This license applies to the ROS2 wrapper code only.
+
+The Depth Anything 3 model and its weights are subject to their own license
+terms. Please refer to the official Depth Anything 3 repository for model
+license information: https://github.com/ByteDance-Seed/Depth-Anything-3

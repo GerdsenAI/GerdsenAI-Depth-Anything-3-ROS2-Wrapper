@@ -9,7 +9,7 @@
     using the state-of-the-art Depth Anything 3 model from ByteDance.
   </description>
   <maintainer email="info@gerdsen.ai">GerdsenAI</maintainer>
-  <license>MIT</license>
+  <license file="LICENSE">MIT</license>
 
   <author>GerdsenAI</author>
 
