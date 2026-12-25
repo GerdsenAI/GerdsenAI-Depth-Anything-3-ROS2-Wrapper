@@ -211,10 +211,26 @@ python3 scripts/build_tensorrt_engine.py --auto --verbose
 ### 11. Container Can't Access Camera
 
 **Solutions**:
-- Ensure privileged mode: `--privileged`
-- Mount /dev: `-v /dev:/dev:rw`
-- Add video group: `--group-add video`
+- Map the camera node (not a full `/dev` bind): `--device /dev/video0:/dev/video0`
+- Add the host video group: `--group-add video`
+- Allow V4L/USB in the device cgroup: `--device-cgroup-rule 'c 81:* rmw'`
 - Check camera device permissions: `ls -la /dev/video*`
+- Jetson CSI/Argus only: `docker compose -f docker-compose.yml -f docker-compose.privileged.yml up ...`
+
+### 11b. Permission denied writing Hugging Face cache (`./models`)
+
+Compose bind-mounts host `./models` over `/home/ros/.cache/huggingface`. A previous
+root/privileged container can leave that tree `0755` root-owned, so the non-root
+`ros` user cannot download models.
+
+**Solution** (does not make the cache world-writable):
+```bash
+export DA3_UID="$(id -u)" DA3_GID="$(id -g)"
+mkdir -p models
+bash scripts/prepare_host_cache.sh
+# If that fails:
+sudo chown -R "$(id -u):$(id -g)" models
+```
 
 ---
 

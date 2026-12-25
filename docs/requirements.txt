@@ -1,5 +1,8 @@
-# Documentation build dependencies
+# Documentation-only dependencies (Sphinx CI / local docs builds).
+# These are not ROS 2, CUDA, or Jetson runtime packages — pin them so
+# documentation builds stay reproducible. Runtime Python deps stay in
+# ../requirements.txt with platform-specific ranges (see comments there).
 
-sphinx>=5.0.0
-sphinx-rtd-theme>=1.2.0
-myst-parser>=1.0.0
+sphinx==7.4.7
+sphinx-rtd-theme==3.0.2
+myst-parser==3.0.1

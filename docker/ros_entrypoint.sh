@@ -17,11 +17,19 @@ if [ -f /ros2_ws/install/setup.bash ]; then
     source /ros2_ws/install/setup.bash
 fi
 
+# Bind-mounted host caches keep host ownership. A previous root container
+# can leave ./models unwritable for the non-root runtime user.
+if [ -n "${HF_HOME:-}" ] && [ -e "${HF_HOME}" ] && [ ! -w "${HF_HOME}" ]; then
+    echo "[DA3] ERROR: HF_HOME=${HF_HOME} is not writable by UID $(id -u)."
+    echo "[DA3] On the host: mkdir -p models && sudo chown -R \$(id -u):\$(id -g) models"
+fi
+
 # TensorRT engine detection and optional on-demand building
 # Set DA3_TENSORRT_AUTO=true to enable automatic engine building
 if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
-    ENGINE_DIR="/root/.cache/tensorrt"
-    ONNX_DIR="/root/.cache/onnx"
+    CACHE_ROOT="${XDG_CACHE_HOME:-${HOME:-/home/ros}/.cache}"
+    ENGINE_DIR="${CACHE_ROOT}/tensorrt"
+    ONNX_DIR="${CACHE_ROOT}/onnx"
 
     # Validate TensorRT is available at runtime
     echo "[TensorRT] Validating TensorRT availability..."
@@ -33,7 +41,7 @@ if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
     fi
 
     # Check if any .engine files exist
-    if [ ! -d "$ENGINE_DIR" ] || [ -z "$(ls -A $ENGINE_DIR/*.engine 2>/dev/null)" ]; then
+    if [ ! -d "$ENGINE_DIR" ] || [ -z "$(ls -A "$ENGINE_DIR"/*.engine 2>/dev/null)" ]; then
         echo "[TensorRT] No engines found in $ENGINE_DIR"
         echo "[TensorRT] Building TensorRT engine automatically..."
 
@@ -44,7 +52,7 @@ if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
         if [ -f /app/scripts/build_tensorrt_engine.py ]; then
             python3 /app/scripts/build_tensorrt_engine.py \
                 --auto \
-                --output-dir /root/.cache \
+                --output-dir "${CACHE_ROOT}" \
                 || echo "[TensorRT] WARNING: Engine build failed, falling back to PyTorch"
         else
             echo "[TensorRT] WARNING: build_tensorrt_engine.py not found"

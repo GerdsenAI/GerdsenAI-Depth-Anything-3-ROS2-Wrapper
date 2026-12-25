@@ -17,7 +17,11 @@ from std_msgs.msg import Header
 from cv_bridge import CvBridge, CvBridgeError
 import cv2
 
-from .da3_inference import DA3InferenceWrapper, SharedMemoryInference, SharedMemoryInferenceFast
+from .da3_inference import (
+    DA3InferenceWrapper,
+    SharedMemoryInference,
+    SharedMemoryInferenceFast,
+)
 from .utils import normalize_depth, colorize_depth, PerformanceMetrics, resize_image
 
 
@@ -50,6 +54,7 @@ class DepthAnything3Node(Node):
             if self.use_shared_memory:
                 # Try fast SHM first (uses /dev/shm for ~15-25ms lower latency)
                 from pathlib import Path
+
                 if Path("/dev/shm/da3/status").exists():
                     self.get_logger().info(
                         "Initializing SharedMemoryInferenceFast (RAM-backed /dev/shm)"
@@ -80,7 +85,9 @@ class DepthAnything3Node(Node):
                     f"Initializing Depth Anything 3 with model: {self.model_name}"
                 )
                 self.model = DA3InferenceWrapper(
-                    model_name=self.model_name, device=self.device, cache_dir=self.cache_dir
+                    model_name=self.model_name,
+                    device=self.device,
+                    cache_dir=self.cache_dir,
                 )
             self.get_logger().info("Inference backend initialized successfully")
         except Exception as e:
@@ -240,11 +247,17 @@ class DepthAnything3Node(Node):
             if self.keep_image_size:
                 original_size = (cv_image.shape[0], cv_image.shape[1])
                 depth_map = resize_image(
-                    depth_map, target_size=original_size, keep_aspect_ratio=False, interpolation=cv2.INTER_LINEAR
+                    depth_map,
+                    target_size=original_size,
+                    keep_aspect_ratio=False,
+                    interpolation=cv2.INTER_LINEAR,
                 )
                 if "confidence" in result:
                     result["confidence"] = resize_image(
-                        result["confidence"], target_size=original_size, keep_aspect_ratio=False, interpolation=cv2.INTER_NEAREST
+                        result["confidence"],
+                        target_size=original_size,
+                        keep_aspect_ratio=False,
+                        interpolation=cv2.INTER_NEAREST,
                     )
 
             # Normalize if requested

@@ -421,6 +421,40 @@ ENV DA3_INFERENCE_HEIGHT=""
 ENV DA3_INFERENCE_WIDTH=""
 ENV DA3_VRAM_LIMIT_MB=""
 
+# Non-root runtime user (match host UID/GID at build for X11 and bind mounts):
+#   docker build --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) ...
+# Compose passes DA3_UID/DA3_GID through these args (defaults 1000:1000).
+ARG USERNAME=ros
+ARG USER_UID=1000
+ARG USER_GID=1000
+ENV HOME=/home/ros
+ENV HF_HOME=/home/ros/.cache/huggingface
+ENV XDG_CACHE_HOME=/home/ros/.cache
+
+RUN set -eux; \
+    if ! getent group "${USER_GID}" >/dev/null; then \
+        groupadd --gid "${USER_GID}" "${USERNAME}"; \
+    fi; \
+    if ! getent passwd "${USER_UID}" >/dev/null; then \
+        useradd --uid "${USER_UID}" --gid "${USER_GID}" -m -s /bin/bash "${USERNAME}"; \
+    fi; \
+    RUNTIME_USER="$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+    usermod -aG video,dialout "${RUNTIME_USER}" 2>/dev/null || true; \
+    mkdir -p \
+        /home/ros/.cache/huggingface \
+        /home/ros/.cache/tensorrt \
+        /home/ros/.cache/onnx \
+        /app /tmp/da3_shared; \
+    if [ -d /root/.cache ]; then \
+        cp -a /root/.cache/. /home/ros/.cache/ 2>/dev/null || true; \
+    fi; \
+    echo "source /opt/ros/humble/install/setup.bash 2>/dev/null || source /opt/ros/humble/setup.bash" >> /home/ros/.bashrc; \
+    echo "source /ros2_ws/install/setup.bash 2>/dev/null || true" >> /home/ros/.bashrc; \
+    chown -R "${USER_UID}:${USER_GID}" /home/ros /ros2_ws /app /tmp/da3_shared
+
+USER ${USER_UID}:${USER_GID}
+WORKDIR /ros2_ws
+
 ENTRYPOINT ["/ros_entrypoint.sh"]
 CMD ["bash"]
 

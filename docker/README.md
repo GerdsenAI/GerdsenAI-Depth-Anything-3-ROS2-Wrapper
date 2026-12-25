@@ -46,6 +46,11 @@ docker run --rm --gpus all nvidia/cuda:12.2.0-base-ubuntu22.04 nvidia-smi
 ## Quick Start
 
 > **Important**: No pre-built Docker images are published to Docker Hub or any container registry. You must build the images locally using the commands below. Running `docker-compose pull` will fail.
+>
+> Images run as a non-root user. Compose does **not** use `privileged: true`.
+> GPU access is `runtime: nvidia`. USB cameras use `--device` plus the `video`
+> group. Host networking is the ROS 2 DDS default; set `DA3_NETWORK_MODE=bridge`
+> to isolate the container network.
 
 ### Complete Docker Installation (3 Steps)
 
@@ -108,8 +113,20 @@ source install/setup.bash
 
 #### USB Camera Example (Standalone)
 ```bash
-# Run with USB camera connected at /dev/video0
+# Run with USB camera connected at /dev/video0 (override with DA3_CAMERA_DEVICE)
 docker-compose up depth-anything-3-usb-camera
+```
+
+Containers run as a non-root `ros` user (UID/GID 1000 by default). Compose maps
+`DA3_UID`/`DA3_GID` to Dockerfile `USER_UID`/`USER_GID`. Host `./models` keeps
+host ownership (a previous root container can leave it unwritable):
+
+```bash
+export DA3_UID="$(id -u)"
+export DA3_GID="$(id -g)"
+mkdir -p models
+bash scripts/prepare_host_cache.sh
+docker compose build depth-anything-3-cpu
 ```
 
 ### Option 2: Manual Docker Build
@@ -118,6 +135,8 @@ docker-compose up depth-anything-3-usb-camera
 ```bash
 docker build -t depth_anything_3_ros2:cpu \
     --build-arg BUILD_TYPE=base \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 ```
 
@@ -126,6 +145,8 @@ docker build -t depth_anything_3_ros2:cpu \
 docker build -t depth_anything_3_ros2:gpu \
     --build-arg BUILD_TYPE=cuda-base \
     --build-arg CUDA_VERSION=12.2.0 \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 ```
 
@@ -135,21 +156,36 @@ docker build -t depth_anything_3_ros2:gpu \
 docker run -it --rm \
     --network host \
     -e DISPLAY=$DISPLAY \
+    -e HF_HOME=/home/ros/.cache/huggingface \
     -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
-    -v $(pwd)/models:/root/.cache/huggingface:rw \
+    -v $(pwd)/models:/home/ros/.cache/huggingface:rw \
     depth_anything_3_ros2:cpu
 
-# GPU mode
+# GPU mode (NVIDIA runtime; no privileged flag). Camera is optional.
 docker run -it --rm \
     --runtime=nvidia \
     --gpus all \
     --network host \
+    --group-add video \
+    --device-cgroup-rule 'c 81:* rmw' \
+    --device-cgroup-rule 'c 189:* rmw' \
     -e DISPLAY=$DISPLAY \
+    -e HF_HOME=/home/ros/.cache/huggingface \
     -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
-    -v $(pwd)/models:/root/.cache/huggingface:rw \
-    -v /dev:/dev:rw \
-    --privileged \
+    -v $(pwd)/models:/home/ros/.cache/huggingface:rw \
     depth_anything_3_ros2:gpu
+
+# Optional: map a USB camera (or use the usb-camera Compose service)
+#   --device /dev/video0:/dev/video0 \
+```
+
+`--network host` is the ROS 2 default so DDS multicast discovery works on the
+host/LAN. The container then shares the host network namespace (no published-port
+isolation). To use bridge networking instead:
+
+```bash
+DA3_NETWORK_MODE=bridge docker compose up -d depth-anything-3-cpu
+# Then set ROS_STATIC_PEERS, Fast-DDS initial peers, or CYCLONEDDS_URI.
 ```
 
 ## Using the Container
@@ -205,10 +241,10 @@ rviz2 -d /ros2_ws/install/depth_anything_3_ros2/share/depth_anything_3_ros2/rviz
 
 | Host Path | Container Path | Purpose |
 |-----------|---------------|---------|
-| `./models` | `/root/.cache/huggingface` | Model cache (avoid re-downloading) |
+| `./models` | `/home/ros/.cache/huggingface` | Model cache (avoid re-downloading) |
 | `./examples` | `/examples` | Test images and scripts |
 | `/tmp/.X11-unix` | `/tmp/.X11-unix` | X11 display for RViz2 |
-| `/dev` | `/dev` | Camera device access |
+| `${DA3_CAMERA_DEVICE:-/dev/video0}` | `/dev/video0` | USB camera (usb-camera service only) |
 
 ## Environment Variables
 
@@ -217,6 +253,11 @@ rviz2 -d /ros2_ws/install/depth_anything_3_ros2/share/depth_anything_3_ros2/rviz
 | `ROS_DOMAIN_ID` | `0` | ROS2 domain ID for network isolation |
 | `DISPLAY` | Host `$DISPLAY` | X11 display for GUI applications |
 | `NVIDIA_VISIBLE_DEVICES` | `all` | GPU devices accessible to container |
+| `NVIDIA_DRIVER_CAPABILITIES` | `all` | NVIDIA runtime capabilities (override to `compute,utility` to tighten) |
+| `DA3_NETWORK_MODE` | `host` | Compose `network_mode`. Use `bridge` plus DDS peer config to isolate |
+| `DA3_UID` / `DA3_GID` | `1000` | Build-time container user UID/GID |
+| `DA3_CAMERA_DEVICE` | `/dev/video0` | USB camera node for the usb-camera service |
+| `HF_HOME` | `/home/ros/.cache/huggingface` | Hugging Face model cache |
 
 ## Multi-Container Setup
 
@@ -285,9 +326,16 @@ sudo usermod -aG docker $USER
 
 ### Permission Denied for Camera
 ```bash
-# Ensure container runs with --privileged flag
-# Or add user to video group on host:
+# Default compose/run.sh map the camera device and add the video group.
+# On the host:
 sudo usermod -aG video $USER
+
+# Pass a non-default node:
+DA3_CAMERA_DEVICE=/dev/video1 docker compose up depth-anything-3-usb-camera
+
+# Jetson CSI/Argus only, if V4L device mapping is not enough:
+docker compose -f docker-compose.yml -f docker-compose.privileged.yml \
+  up depth-anything-3-jetson
 ```
 
 ### Model Download Issues
@@ -458,16 +506,21 @@ bash scripts/deploy_jetson.sh --help
 docker build -t depth_anything_3_ros2:jetson \
     --build-arg BUILD_TYPE=jetson-base \
     --build-arg L4T_VERSION=r36.2.0 \
+    --build-arg USER_UID=$(id -u) \
+    --build-arg USER_GID=$(id -g) \
     .
 
-# Run with GPU access
+# Run with GPU access (NVIDIA runtime; map a camera only when needed)
 docker run -it --rm \
     --runtime=nvidia \
     --gpus all \
     --network host \
-    -v /dev:/dev:rw \
-    --privileged \
+    --group-add video \
+    --device-cgroup-rule 'c 81:* rmw' \
     depth_anything_3_ros2:jetson
+
+# Optional USB camera:
+#   --device /dev/video0:/dev/video0
 ```
 
 ## Cleanup

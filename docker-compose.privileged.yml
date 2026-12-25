@@ -1,0 +1,33 @@
+# Opt-in overlay for hardware that cannot be addressed with specific
+# device mappings (typical case: Jetson CSI/Argus stacks that need
+# /dev/nvhost-* and related nodes).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.privileged.yml \
+#     up depth-anything-3-jetson
+#
+# This restores privileged mode and a full /dev bind. It disables
+# container device isolation and should stay off unless a specific
+# camera stack fails with the default compose file (NVIDIA runtime +
+# group_add video + V4L/USB cgroup rules + DA3_CAMERA_DEVICE).
+
+services:
+  depth-anything-3-gpu:
+    privileged: true
+    volumes:
+      - /dev:/dev:rw
+
+  depth-anything-3-jetson:
+    privileged: true
+    volumes:
+      - /dev:/dev:rw
+
+  depth-anything-3-dev:
+    privileged: true
+    volumes:
+      - /dev:/dev:rw
+
+  depth-anything-3-usb-camera:
+    privileged: true
+    volumes:
+      - /dev:/dev:rw

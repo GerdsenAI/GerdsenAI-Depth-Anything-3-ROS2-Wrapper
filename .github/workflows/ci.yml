@@ -6,15 +6,20 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+# Least privilege: jobs cannot write to the repository by default.
+# actions/upload-artifact@v4 uses ACTIONS_RUNTIME_TOKEN, not GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint Check
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.10'
 
@@ -34,16 +39,16 @@ jobs:
     name: Documentation Build
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.10'
 
       - name: Install Sphinx and dependencies
         run: |
-          pip install sphinx sphinx-rtd-theme myst-parser
+          pip install -r docs/requirements.txt
 
       - name: Build documentation
         run: |
@@ -51,10 +56,43 @@ jobs:
           make html
 
       - name: Upload documentation artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: documentation
           path: docs/build/html/
+
+  container-security:
+    name: Container Security Checks
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Shell syntax
+        run: |
+          bash -n run.sh
+          bash -n scripts/demo.sh
+          bash -n scripts/prepare_host_cache.sh
+          bash -n docker/ros_entrypoint.sh
+
+      - name: Default compose and scripts must stay unprivileged
+        run: |
+          if grep -nE '^[[:space:]]*privileged:' docker-compose.yml; then
+            echo "privileged must not appear in docker-compose.yml (use docker-compose.privileged.yml)"
+            exit 1
+          fi
+          if grep -nE 'chmod[[:space:]]+777|0o777|0o666' run.sh scripts/demo.sh scripts/trt_inference_service_shm.py; then
+            echo "world-writable modes (777/0666) are not allowed; use 770/660 or narrower"
+            exit 1
+          fi
+          if ! grep -qE '^USER ' Dockerfile; then
+            echo "Dockerfile must contain a USER instruction"
+            exit 1
+          fi
+
+      - name: Validate Compose files
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.privileged.yml config --quiet
 
   # NOTE: Full test suite requires ROS2 environment.
   # Tests can be run locally with: colcon test --packages-select depth_anything_3_ros2
