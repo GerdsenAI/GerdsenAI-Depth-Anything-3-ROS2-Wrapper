@@ -196,7 +196,9 @@ Inspired by [grupo-avispa/depth_anything_v2_ros2](https://github.com/grupo-avisp
 
 ## License
 
-**This ROS2 wrapper**: MIT License
+The [MIT License](LICENSE) applies to **this ROS2 wrapper code only**.
+
+The Depth Anything 3 model and its weights are subject to their own upstream license terms. See [NOTICE](NOTICE) and [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 **Depth Anything 3 models**:
 - DA3-Small: Apache-2.0 (commercial use OK)

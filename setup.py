@@ -43,6 +43,7 @@ setup(
         'monocular depth estimation'
     ),
     license='MIT',
+    license_files=['LICENSE', 'NOTICE', 'ACKNOWLEDGEMENTS.md'],
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
