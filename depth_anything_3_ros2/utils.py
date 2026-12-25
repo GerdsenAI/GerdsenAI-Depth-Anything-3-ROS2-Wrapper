@@ -273,7 +273,9 @@ class PerformanceMetrics:
         avg_inference = np.mean(self.inference_times) * 1000  # Convert to ms
         avg_total = np.mean(self.total_times) * 1000
         fps = 1.0 / np.mean(self.total_times) if np.mean(self.total_times) > 0 else 0.0
-        avg_confidence = np.mean(self.confidence_values) if self.confidence_values else 0.0
+        avg_confidence = (
+            np.mean(self.confidence_values) if self.confidence_values else 0.0
+        )
 
         return {
             "avg_inference_ms": avg_inference,
