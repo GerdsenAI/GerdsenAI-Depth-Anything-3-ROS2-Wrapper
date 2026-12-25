@@ -1,103 +1,135 @@
+# Depth Anything 3 ROS 2 — Compose services
+#
+# Security defaults (see docker/README.md):
+#   - No privileged containers. GPU access uses the NVIDIA runtime.
+#   - Camera access uses group_add + V4L/USB device cgroup rules, plus a
+#     specific device on the usb-camera service. Do not bind-mount /dev.
+#     Jetson CSI/Argus that still fail can opt into
+#     docker-compose.privileged.yml.
+#   - network_mode defaults to host so ROS 2 DDS (Fast DDS / Cyclone DDS)
+#     multicast discovery works with other processes on the host/LAN.
+#     Tradeoff: the container shares the host network namespace (no Docker
+#     port isolation). Override with DA3_NETWORK_MODE=bridge and configure
+#     ROS_STATIC_PEERS, Fast-DDS initial peers, or CYCLONEDDS_URI.
+
+x-dds-network: &dds-network
+  network_mode: ${DA3_NETWORK_MODE:-host}
+
+# Video4Linux (major 81) + USB (major 189). Does not grant disk/GPU nodes.
+# Pair with --device / DA3_CAMERA_DEVICE when a camera is attached.
+x-camera-cgroup: &camera-cgroup
+  group_add:
+    - video
+  device_cgroup_rules:
+    - "c 81:* rmw"
+    - "c 189:* rmw"
+
+x-gpu-runtime: &gpu-runtime
+  runtime: nvidia
+
 services:
-  # CPU-only deployment
+  # CPU-only deployment (no camera/GPU devices)
   depth-anything-3-cpu:
+    <<: *dds-network
     build:
       context: .
       dockerfile: Dockerfile
       args:
         BUILD_TYPE: base
+        USER_UID: ${DA3_UID:-1000}
+        USER_GID: ${DA3_GID:-1000}
     image: depth_anything_3_ros2:cpu
     container_name: da3_ros2_cpu
     stdin_open: true
     tty: true
-    network_mode: host
     environment:
-      - ROS_DOMAIN_ID=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - DISPLAY=${DISPLAY}
-      # Model configuration (override detected defaults)
+      - HOME=/home/ros
+      - HF_HOME=/home/ros/.cache/huggingface
       - DA3_MODEL=${DA3_MODEL:-}
       - DA3_INFERENCE_HEIGHT=${DA3_INFERENCE_HEIGHT:-}
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ./models:/root/.cache/huggingface:rw
+      - ./models:/home/ros/.cache/huggingface:rw
       - ./examples:/examples:ro
       - ./config:/app/config:ro
     command: bash -c "source /opt/ros/humble/setup.bash && source /ros2_ws/install/setup.bash && exec bash"
 
-  # GPU-enabled deployment (requires nvidia-docker)
+  # GPU-enabled deployment (requires nvidia-container-toolkit)
+  # Camera is optional: set DA3_CAMERA_DEVICE or use depth-anything-3-usb-camera.
   depth-anything-3-gpu:
+    <<: [*dds-network, *gpu-runtime, *camera-cgroup]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         BUILD_TYPE: cuda-base
         CUDA_VERSION: 12.2.0
+        USER_UID: ${DA3_UID:-1000}
+        USER_GID: ${DA3_GID:-1000}
     image: depth_anything_3_ros2:gpu
     container_name: da3_ros2_gpu
     stdin_open: true
     tty: true
-    network_mode: host
-    runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-      - ROS_DOMAIN_ID=0
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-all}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - DISPLAY=${DISPLAY}
-      # Model configuration (override detected defaults)
+      - HOME=/home/ros
+      - HF_HOME=/home/ros/.cache/huggingface
       - DA3_MODEL=${DA3_MODEL:-}
       - DA3_INFERENCE_HEIGHT=${DA3_INFERENCE_HEIGHT:-}
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ./models:/root/.cache/huggingface:rw
+      - ./models:/home/ros/.cache/huggingface:rw
       - ./examples:/examples:ro
       - ./config:/app/config:ro
-      - /dev:/dev:rw  # For camera access
-    privileged: true  # Required for camera access
     command: bash -c "source /opt/ros/humble/setup.bash && source /ros2_ws/install/setup.bash && exec bash"
 
   # Jetson ARM64 deployment (for NVIDIA Jetson devices)
   # Requires JetPack 6.2+ (L4T R36.4.x) with TensorRT 10.3 on host
   # Run: bash scripts/deploy_jetson.sh
   depth-anything-3-jetson:
+    <<: [*dds-network, *gpu-runtime, *camera-cgroup]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         BUILD_TYPE: jetson-base
         L4T_VERSION: r36.4.0  # Base image - matches host L4T R36.4.x
+        USER_UID: ${DA3_UID:-1000}
+        USER_GID: ${DA3_GID:-1000}
     image: depth_anything_3_ros2:jetson
     container_name: da3_ros2_jetson
     stdin_open: true
     tty: true
-    network_mode: host
-    runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-      - ROS_DOMAIN_ID=0
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-all}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - DISPLAY=${DISPLAY}
-      # Model configuration (override detected defaults)
+      - HOME=/home/ros
+      - HF_HOME=/home/ros/.cache/huggingface
       - DA3_MODEL=${DA3_MODEL:-}
       - DA3_INFERENCE_HEIGHT=${DA3_INFERENCE_HEIGHT:-}
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
-      # TensorRT configuration
       - DA3_ENGINE_PATH=${DA3_ENGINE_PATH:-/app/models/tensorrt/da3-small-fp16.engine}
       - DA3_TENSORRT_AUTO=${DA3_TENSORRT_AUTO:-false}
-      # Host-container split mode (runs TRT on host, ROS2 in container)
       - DA3_HOST_TRT=${DA3_HOST_TRT:-false}
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ./models:/root/.cache/huggingface:rw
+      - ./models:/home/ros/.cache/huggingface:rw
       - ./models/tensorrt:/app/models/tensorrt:rw
       - ./models/onnx:/app/models/onnx:ro
       - ./examples:/examples:ro
       - ./config:/app/config:ro
-      - /dev:/dev:rw
       # Shared memory for host-container TRT communication
       - /tmp/da3_shared:/tmp/da3_shared:rw
       # Fast shared memory IPC via /dev/shm (RAM-backed)
@@ -107,67 +139,68 @@ services:
       - /usr/lib/aarch64-linux-gnu/libnvinfer.so.10.3.0:/usr/lib/aarch64-linux-gnu/libnvinfer.so.10:ro
       - /usr/lib/aarch64-linux-gnu/libnvinfer_plugin.so.10.3.0:/usr/lib/aarch64-linux-gnu/libnvinfer_plugin.so.10:ro
       - /usr/lib/aarch64-linux-gnu/libnvonnxparser.so.10.3.0:/usr/lib/aarch64-linux-gnu/libnvonnxparser.so.10:ro
-    privileged: true
     command: bash -c "source /opt/ros/humble/install/setup.bash 2>/dev/null || source /opt/ros/humble/setup.bash && source /ros2_ws/install/setup.bash && exec bash"
 
   # Development environment with mounted source
   depth-anything-3-dev:
+    <<: [*dds-network, *gpu-runtime, *camera-cgroup]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         BUILD_TYPE: cuda-base
+        USER_UID: ${DA3_UID:-1000}
+        USER_GID: ${DA3_GID:-1000}
     image: depth_anything_3_ros2:dev
     container_name: da3_ros2_dev
     stdin_open: true
     tty: true
-    network_mode: host
-    runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-      - ROS_DOMAIN_ID=0
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-all}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - DISPLAY=${DISPLAY}
-      # Model configuration (override detected defaults)
+      - HOME=/home/ros
+      - HF_HOME=/home/ros/.cache/huggingface
       - DA3_MODEL=${DA3_MODEL:-}
       - DA3_INFERENCE_HEIGHT=${DA3_INFERENCE_HEIGHT:-}
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ./models:/root/.cache/huggingface:rw
+      - ./models:/home/ros/.cache/huggingface:rw
       - ./examples:/examples:ro
       - .:/ros2_ws/src/depth_anything_3_ros2:rw  # Mount source for development
-      - /dev:/dev:rw
-    privileged: true
     working_dir: /ros2_ws
     command: bash -c "source /opt/ros/humble/setup.bash && colcon build --packages-select depth_anything_3_ros2 && bash"
 
-  # Standalone node with USB camera
+  # Standalone node with USB camera (default /dev/video0)
   depth-anything-3-usb-camera:
+    <<: [*dds-network, *gpu-runtime, *camera-cgroup]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         BUILD_TYPE: cuda-base
+        USER_UID: ${DA3_UID:-1000}
+        USER_GID: ${DA3_GID:-1000}
     image: depth_anything_3_ros2:gpu
     container_name: da3_usb_camera
-    network_mode: host
-    runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=all
-      - ROS_DOMAIN_ID=0
-      # Model configuration (override detected defaults)
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-all}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - HOME=/home/ros
+      - HF_HOME=/home/ros/.cache/huggingface
       - DA3_MODEL=${DA3_MODEL:-}
       - DA3_INFERENCE_HEIGHT=${DA3_INFERENCE_HEIGHT:-}
       - DA3_INFERENCE_WIDTH=${DA3_INFERENCE_WIDTH:-}
       - DA3_VRAM_LIMIT_MB=${DA3_VRAM_LIMIT_MB:-}
+    devices:
+      - ${DA3_CAMERA_DEVICE:-/dev/video0}:${DA3_CAMERA_DEVICE:-/dev/video0}
     volumes:
-      - ./models:/root/.cache/huggingface:rw
+      - ./models:/home/ros/.cache/huggingface:rw
       - ./config:/app/config:ro
-      - /dev:/dev:rw
-    privileged: true
     command: >
       bash -c "
       source /opt/ros/humble/setup.bash &&

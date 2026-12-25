@@ -382,9 +382,10 @@ fi
 if [ "$USE_TRT" = true ]; then
     echo -e "${CYAN}[4/6] Starting TensorRT inference service...${NC}"
 
-    # Create shared directory
+    # Create shared directory (host TRT service + matching-UID container user)
     mkdir -p "$SHARED_DIR"
-    chmod 777 "$SHARED_DIR"
+    chmod 770 "$SHARED_DIR"
+    chown "$(id -u):$(id -g)" "$SHARED_DIR" 2>/dev/null || true
 
     # Check Python dependencies
     # Check TensorRT
@@ -447,18 +448,25 @@ fi
 # Stop any existing container
 docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
 
-# Prepare Docker run command
+# Prepare Docker run command (no privileged mode; map the camera device only)
 DOCKER_ARGS=(
     "--rm"
     "--name" "$CONTAINER_NAME"
     "--runtime" "nvidia"
     "--network" "host"
     "--ipc" "host"
+    "--user" "$(id -u):$(id -g)"
+    "--group-add" "video"
+    "--device-cgroup-rule" "c 81:* rmw"
+    "--device-cgroup-rule" "c 189:* rmw"
     "-e" "DISPLAY=$DISPLAY"
     "-e" "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
+    "-e" "HOME=/home/ros"
+    "-e" "HF_HOME=/home/ros/.cache/huggingface"
     "-v" "/tmp/.X11-unix:/tmp/.X11-unix:rw"
     "-v" "$SHARED_DIR:$SHARED_DIR:rw"
     "-v" "$REPO_DIR/models:/ros2_ws/src/depth_anything_3_ros2/models:rw"
+    "-v" "$REPO_DIR/models:/home/ros/.cache/huggingface:rw"
 )
 
 # Add camera device if USB

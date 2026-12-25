@@ -1,10 +1,18 @@
 # Core dependencies for Depth Anything 3 ROS2 Wrapper
 #
+# Version policy: keep minimum versions (and the numpy <2.0 upper bound)
+# rather than a single lockfile. Exact pins would break the three install
+# paths this package supports:
+#   - CPU PyTorch wheels (PyTorch CPU index)
+#   - CUDA desktop wheels (PyTorch cu121 index, see Dockerfile)
+#   - Jetson NVIDIA wheels (L4T/JetPack, see Dockerfile)
+# ROS 2 packages (rclpy, cv_bridge, sensor_msgs) are installed via apt on
+# the Humble image, not pip — do not add them here. Docs pins live in
+# docs/requirements.txt.
+#
 # NOTE: Production inference uses TensorRT on the Jetson host (not in container).
 # PyTorch is required as a library dependency for the DA3 Python package but
 # is NOT used for production inference. See README.md for architecture details.
-#
-# ROS2 packages (rclpy, cv_bridge, sensor_msgs) are installed via apt, not pip.
 
 # PyTorch (library dependency for DA3 package, NOT for production inference)
 torch>=2.1.0

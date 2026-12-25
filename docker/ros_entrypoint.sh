@@ -20,8 +20,9 @@ fi
 # TensorRT engine detection and optional on-demand building
 # Set DA3_TENSORRT_AUTO=true to enable automatic engine building
 if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
-    ENGINE_DIR="/root/.cache/tensorrt"
-    ONNX_DIR="/root/.cache/onnx"
+    CACHE_ROOT="${XDG_CACHE_HOME:-${HOME:-/home/ros}/.cache}"
+    ENGINE_DIR="${CACHE_ROOT}/tensorrt"
+    ONNX_DIR="${CACHE_ROOT}/onnx"
 
     # Validate TensorRT is available at runtime
     echo "[TensorRT] Validating TensorRT availability..."
@@ -44,7 +45,7 @@ if [ "${DA3_TENSORRT_AUTO:-false}" = "true" ]; then
         if [ -f /app/scripts/build_tensorrt_engine.py ]; then
             python3 /app/scripts/build_tensorrt_engine.py \
                 --auto \
-                --output-dir /root/.cache \
+                --output-dir "${CACHE_ROOT}" \
                 || echo "[TensorRT] WARNING: Engine build failed, falling back to PyTorch"
         else
             echo "[TensorRT] WARNING: build_tensorrt_engine.py not found"

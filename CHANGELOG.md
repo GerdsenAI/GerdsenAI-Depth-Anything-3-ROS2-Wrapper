@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+- Dropped Compose `privileged: true` and `/dev` bind-mounts. GPU access uses
+  the NVIDIA runtime; cameras use `group_add: video`, V4L/USB device cgroup
+  rules, and a specific device on the usb-camera service. Jetson CSI/Argus
+  can opt into `docker-compose.privileged.yml`.
+- Image now runs as a non-root `ros` user (UID/GID 1000 by default; override
+  with `DA3_UID`/`DA3_GID` build args). Hugging Face cache moved to
+  `/home/ros/.cache/huggingface`.
+- Shared-memory IPC dirs use `chmod 770` instead of `chmod 777`.
+- CI: top-level `permissions: contents: read` and GitHub Actions pinned to
+  commit SHAs. Docs dependencies pinned in `docs/requirements.txt`.
+- `network_mode: host` remains the ROS 2 DDS default (override with
+  `DA3_NETWORK_MODE=bridge`).
+
 ## [Unreleased] - 2026-02-04
 
 ### Shared Memory IPC Optimization - 4x Performance Improvement

@@ -335,7 +335,10 @@ if [ "$USE_TRT" = true ]; then
     echo -e "${CYAN}[5/6] Starting TensorRT service...${NC}"
 
     mkdir -p "$SHARED_DIR"
-    chmod 777 "$SHARED_DIR"
+    # Host TRT service and the matching-UID container user both need access.
+    # 770 is enough when the directory is owned by the invoking user.
+    chmod 770 "$SHARED_DIR"
+    chown "$(id -u):$(id -g)" "$SHARED_DIR" 2>/dev/null || true
     rm -f "$SHARED_DIR"/* 2>/dev/null || true
 
     python3 scripts/trt_inference_service_shm.py \
@@ -377,15 +380,18 @@ DOCKER_ARGS=(
     "--network" "host"
     "--ipc" "host"
     "-e" "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
+    "-e" "HOME=/home/ros"
+    "-e" "HF_HOME=/home/ros/.cache/huggingface"
 )
 
-# Add camera device with full v4l2 access
-# v4l2 cameras need video group and proper device permissions for memory mapping
+# Camera access without privileged mode or a full /dev bind.
+# v4l2 needs the video group plus cgroup rules for V4L (81) and USB (189).
 DOCKER_ARGS+=(
+    "--user" "$(id -u):$(id -g)"
     "--device" "$CAMERA_DEVICE:$CAMERA_DEVICE"
     "--group-add" "video"
-    "-v" "/dev:/dev:rw"
     "--device-cgroup-rule" "c 81:* rmw"
+    "--device-cgroup-rule" "c 189:* rmw"
 )
 
 # Add display if available
